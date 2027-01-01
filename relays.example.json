@@ -1,0 +1,9 @@
+{
+  "relays": {
+    "-1001234567890": [
+      { "target": -1009876543210 },
+      { "target": 42, "copy": true, "include": ["release", "deploy"], "exclude": ["draft"] },
+      { "target": -1009876543210, "source_thread": 12, "target_thread": 34 }
+    ]
+  }
+}

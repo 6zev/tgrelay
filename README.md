@@ -88,7 +88,9 @@ Cách lấy số: vào đúng topic, gõ `/id`, bot trả về cả `chat id` v�
 
 ## File cấu hình
 
-Bot tự ghi `relays.json`, không cần sửa tay:
+Bot tự ghi `relays.json` khi bạn thêm relay đầu tiên. Trước đó file chưa tồn tại, và bot vẫn khởi động bình thường với danh sách rỗng.
+
+File này bị `.gitignore` chặn vì nó chứa chat id thật. Muốn xem cấu trúc thì mở `relays.example.json`:
 
 ```json
 {
