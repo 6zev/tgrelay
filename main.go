@@ -62,9 +62,18 @@ func main() {
 		log.Fatal("BOT_TOKEN is empty: export the token you got from @BotFather")
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	store, err := OpenStore(*configPath)
 	if err != nil {
 		log.Fatalf("open config %s: %v", *configPath, err)
+	}
+
+	// Optional gist mirror, for hosts whose disk is wiped on deploy.
+	gist := newGistSyncFromEnv()
+	if gist != nil {
+		loadGistInto(ctx, store, gist)
 	}
 
 	app := &App{store: store, pending: make(map[int64]pendingInput)}
@@ -74,8 +83,11 @@ func main() {
 		log.Fatalf("start bot: %v", err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	if gist != nil {
+		store.SetNotifier(gist.enqueue)
+		go gist.run(ctx)
+		log.Printf("gist sync on: %s", gist.filename)
+	}
 
 	startHealthServer(ctx, store, time.Now())
 

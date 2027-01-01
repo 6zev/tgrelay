@@ -31,6 +31,28 @@ type Store struct {
 	mu     sync.Mutex
 	path   string
 	relays map[int64][]Rule
+
+	// notify is called with the new file contents after every successful
+	// save. It must not block: the store holds its lock while calling it.
+	notify func([]byte)
+}
+
+// SetNotifier installs the hook used to mirror the config somewhere else,
+// such as a gist. Call it before the bot starts serving updates.
+func (s *Store) SetNotifier(fn func([]byte)) {
+	s.mu.Lock()
+	s.notify = fn
+	s.mu.Unlock()
+}
+
+// ReplaceAll swaps the whole rule set, used when the config comes from a
+// remote copy at startup.
+func (s *Store) ReplaceAll(rules map[int64][]Rule) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.relays = rules
+	return s.saveLocked()
 }
 
 type storeFile struct {
@@ -51,18 +73,30 @@ func OpenStore(path string) (*Store, error) {
 		return s, nil
 	}
 
-	var file storeFile
-	if err := json.Unmarshal(data, &file); err != nil {
+	rules, err := parseRules(data)
+	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	for rawSource, rules := range file.Relays {
+	s.relays = rules
+	return s, nil
+}
+
+// parseRules reads the JSON body shared by the local file and the gist copy.
+func parseRules(data []byte) (map[int64][]Rule, error) {
+	var file storeFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, err
+	}
+
+	rules := make(map[int64][]Rule, len(file.Relays))
+	for rawSource, list := range file.Relays {
 		source, err := strconv.ParseInt(rawSource, 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s: bad chat id %q: %w", path, rawSource, err)
+			return nil, fmt.Errorf("bad chat id %q: %w", rawSource, err)
 		}
-		s.relays[source] = dedupeRules(rules)
+		rules[source] = dedupeRules(list)
 	}
-	return s, nil
+	return rules, nil
 }
 
 // AddRule appends a rule unless the source already sends to that target.
@@ -256,7 +290,13 @@ func (s *Store) saveLocked() error {
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	if s.notify != nil {
+		s.notify(data)
+	}
+	return nil
 }
 
 func dedupeRules(rules []Rule) []Rule {

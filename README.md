@@ -80,6 +80,25 @@ Trong repo có sẵn `Dockerfile` và `render.yaml`. Cả hai nền tảng đề
 - Health check: `/healthz` trả `200 ok`. Trang `/` trả JSON vài con số (uptime, số nguồn, số rule), **không** có chat id, vì trang này có thể công khai.
 - `CONFIG_PATH` mặc định là `/data/relays.json` trong image. Trỏ nó vào ổ persistent nếu nền tảng có gắn ổ.
 
+### Giữ cấu hình bằng gist
+
+Vì ổ đĩa trên PaaS thường bị xoá mỗi lần deploy, bot có thể tự đồng bộ `relays.json` lên một **gist private**. Bật bằng biến môi trường, không cần ổ persistent.
+
+1. Tạo một gist private, nội dung gì cũng được. Lấy id ở cuối URL.
+2. Tạo token GitHub chỉ có quyền **gist** (fine-grained: chỉ scope Gists; classic: chỉ tick `gist`). Đừng dùng token có quyền repo.
+3. Đặt biến môi trường:
+
+| Biến | Việc |
+|---|---|
+| `GIST_ID` | id của gist |
+| `GIST_TOKEN` | token có quyền gist |
+| `GIST_FILENAME` | tên file trong gist, mặc định `relays.json` |
+| `GIST_DEBOUNCE_SECONDS` | gom thay đổi trong bao lâu trước khi ghi, mặc định `3` |
+
+Cách chạy: lúc khởi động bot đọc gist và dùng nội dung đó làm cấu hình; sau mỗi lần đổi rule thì ghi lại sau vài giây, nên một loạt thay đổi thành một lần ghi. Gist lỗi hoặc mất mạng thì bot vẫn chạy bằng file local và thử lại ở lần đổi sau, không chết.
+
+Lưu ý: token nằm trong biến môi trường của nền tảng, nên chỉ cấp đúng quyền gist và đúng một gist. Nếu token lộ, người khác sửa được cấu hình của bot, tức là đổi được tin nhắn đi đâu.
+
 Ba điều phải biết trước khi trả tiền cho ai:
 
 1. **Ổ đĩa thường là tạm.** Gói free của Render không có persistent disk, nên mỗi lần deploy lại là mất sạch relay. Muốn giữ thì gắn disk (thường là gói trả tiền) và trỏ `CONFIG_PATH` vào đó.

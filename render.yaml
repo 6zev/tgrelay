@@ -13,3 +13,8 @@ services:
         sync: false
       - key: CONFIG_PATH
         value: /data/relays.json
+      # Optional: keep the rules in a private gist so they survive a deploy.
+      - key: GIST_ID
+        sync: false
+      - key: GIST_TOKEN
+        sync: false
