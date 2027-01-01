@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -49,7 +50,11 @@ Album ảnh được chuyển nguyên bộ. Forum topic được hỗ trợ: l�
 nguồn và gửi vào topic đích. Nội dung được bảo vệ thì không chuyển được.`
 
 func main() {
-	configPath := flag.String("config", "relays.json", "path to the relay config file")
+	defaultConfig := os.Getenv("CONFIG_PATH")
+	if defaultConfig == "" {
+		defaultConfig = "relays.json"
+	}
+	configPath := flag.String("config", defaultConfig, "path to the relay config file (default $CONFIG_PATH)")
 	flag.Parse()
 
 	token := os.Getenv("BOT_TOKEN")
@@ -71,6 +76,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	startHealthServer(ctx, store, time.Now())
 
 	log.Printf("tgrelay up: config=%s rules=%d", *configPath, store.Count())
 	b.Start(ctx)

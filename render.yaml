@@ -1,0 +1,15 @@
+# Render blueprint. Point Render at this repo and it creates the service.
+#
+# The free plan has no persistent disk, so relays.json is lost on every
+# deploy. Attach a disk on a paid plan, or set the rules again after a deploy.
+services:
+  - type: web
+    name: tgrelay
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: CONFIG_PATH
+        value: /data/relays.json

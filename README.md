@@ -72,6 +72,20 @@ Bot xử lý được supergroup có bật Topics. Mỗi relay có hai con số 
 
 Cách lấy số: vào đúng topic, gõ `/id`, bot trả về cả `chat id` và `topic id`.
 
+## Deploy lên Render hoặc Koyeb
+
+Trong repo có sẵn `Dockerfile` và `render.yaml`. Cả hai nền tảng đều chạy được bằng cách trỏ vào repo và chọn build bằng Dockerfile.
+
+- Biến môi trường bắt buộc: `BOT_TOKEN`.
+- Health check: `/healthz` trả `200 ok`. Trang `/` trả JSON vài con số (uptime, số nguồn, số rule), **không** có chat id, vì trang này có thể công khai.
+- `CONFIG_PATH` mặc định là `/data/relays.json` trong image. Trỏ nó vào ổ persistent nếu nền tảng có gắn ổ.
+
+Ba điều phải biết trước khi trả tiền cho ai:
+
+1. **Ổ đĩa thường là tạm.** Gói free của Render không có persistent disk, nên mỗi lần deploy lại là mất sạch relay. Muốn giữ thì gắn disk (thường là gói trả tiền) và trỏ `CONFIG_PATH` vào đó.
+2. **Gói free hay ngủ.** Web service free thường bị sleep khi không có request HTTP, mà bot Telegram thì chỉ gọi ra ngoài chứ không nhận request. Bot ngủ là bỏ tin. Kiểm tra điều kiện gói hiện tại của nền tảng trước khi dựa vào nó, hoặc dùng background worker / VPS nếu cần chạy liên tục.
+3. **Một instance thôi.** Chạy hai bản cùng token là hai bot cùng getUpdates, chúng giành update của nhau và tin bị mất.
+
 ## Lệnh
 
 | Lệnh | Việc |
