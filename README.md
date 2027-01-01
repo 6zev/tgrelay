@@ -1,0 +1,129 @@
+# tgrelay
+
+Bot Telegram viết bằng Go, chuyển tiếp tin nhắn giữa các chat, có menu cấu hình bằng nút bấm.
+
+- **Relay**: mọi tin trong chat nguồn được chuyển sang một hoặc nhiều chat đích. Lưu vào `relays.json` nên restart không mất.
+- **Một lần**: reply vào tin muốn chuyển rồi gõ `/fwd <chat_id>`.
+- **Menu**: `/settings` mở bảng nút để thêm, xoá, đổi kiểu và đặt filter, không cần nhớ lệnh.
+- **Filter**: mỗi relay có danh sách từ khoá bắt buộc và từ khoá loại trừ, so khớp không phân biệt hoa thường trên text hoặc caption.
+- **Kiểu chuyển**: `forward` giữ tên người gửi gốc, `copy` gửi lại như tin mới không có nhãn "forwarded from".
+- **Album**: gom theo `media_group_id` rồi chuyển bằng `forwardMessages`, cả bộ ảnh sang bên kia vẫn là một album.
+- **Forum topic**: mỗi relay lọc được theo topic nguồn và chọn topic đích.
+
+## Yêu cầu
+
+- Go 1.26 trở lên
+- Bot token từ [@BotFather](https://t.me/BotFather)
+
+## Chuẩn bị bot
+
+1. `@BotFather` → `/newbot` → lấy token.
+2. **Bắt buộc với group**: mặc định bot ở chế độ privacy nên chỉ thấy lệnh, không thấy tin thường. Chọn một trong hai:
+   - `/setprivacy` trong BotFather → chọn bot → **Disable**, hoặc
+   - thêm bot làm admin của group.
+3. Thêm bot vào chat nguồn và mọi chat đích.
+
+### Group private
+
+Group private và supergroup private dùng được y như group thường. Chat id của chúng là số âm, thường bắt đầu bằng `-100`. Cách lấy: thêm bot vào group, gõ `/id`, bot trả về số đó. Không cần group phải public, không cần username.
+
+Với channel thì bot phải là admin mới đọc được tin.
+
+## Chạy
+
+```bash
+export BOT_TOKEN="123456:ABC..."
+go run . -config relays.json
+```
+
+Build:
+
+```bash
+go build -o tgrelay .
+./tgrelay -config relays.json
+```
+
+## Menu `/settings`
+
+```
+➕ Thêm relay     📋 Danh sách
+❓ Trợ giúp
+```
+
+Chọn một relay trong danh sách sẽ ra:
+
+```
+Đổi kiểu: forward / copy
+Từ khoá bắt buộc      Từ khoá loại trừ
+Nguồn: mọi topic
+Đích: mặc định
+🗑 Xoá relay này
+« Quay lại
+```
+
+Bấm "Thêm relay" hoặc một ô từ khoá thì bot chờ tin nhắn tiếp theo, nên gõ thẳng số hoặc danh sách từ khoá cách nhau bằng dấu phẩy. Gửi dấu trừ để xoá hết từ khoá.
+
+### Forum topic
+
+Bot xử lý được supergroup có bật Topics. Mỗi relay có hai con số riêng:
+
+- **Topic nguồn**: chỉ tin trong topic đó mới được chuyển. Để `0` là nhận mọi topic.
+- **Topic đích**: tin được gửi vào topic đó ở chat đích. Để `0` là topic mặc định.
+
+Cách lấy số: vào đúng topic, gõ `/id`, bot trả về cả `chat id` và `topic id`.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `/settings` | Mở menu cấu hình |
+| `/id` | In chat id của chat hiện tại |
+| `/relay <target>` | Chuyển mọi tin ở chat này sang `<target>` |
+| `/relay <src> <dst>` | Chuyển từ `<src>` sang `<dst>` |
+| `/unrelay` | Ngừng chuyển tiếp chat này |
+| `/unrelay <target>` | Ngừng chuyển sang `<target>` |
+| `/fwd [target]` | Chuyển tiếp tin đang reply, mặc định sang chat hiện tại |
+| `/list` | Xem toàn bộ cấu hình |
+| `/help` | Trợ giúp |
+
+## File cấu hình
+
+Bot tự ghi `relays.json`, không cần sửa tay:
+
+```json
+{
+  "relays": {
+    "-1001234567890": [
+      { "target": -1009876543210 },
+      { "target": 42, "copy": true, "include": ["release", "deploy"], "exclude": ["draft"] },
+      { "target": -1009876543210, "source_thread": 12, "target_thread": 34 }
+    ]
+  }
+}
+```
+
+Ghi bằng file tạm rồi rename, nên crash giữa lúc ghi không để lại file hỏng.
+
+## Giới hạn cần biết
+
+- **Bot API chỉ thấy chat mà bot ở trong.** Muốn chuyển từ chat bất kỳ mà không thêm bot vào thì phải dùng userbot MTProto (ví dụ `gotd/td`), chạy bằng danh tính cá nhân và có rủi ro bị hạn chế tài khoản.
+- **Topic phải khai báo tay**: bot không tự suy ra topic đích từ topic nguồn, vì hai bên thường đánh số khác nhau. Cần chuyển topic 12 sang topic 34 thì đặt cả hai.
+- **Nội dung bảo vệ** (`protect_content`) không chuyển tiếp được, lỗi được log lại.
+- **Album ở chế độ copy** sẽ rời thành từng tin vì Telegram không có API copy theo lô; chế độ forward giữ nguyên album.
+- **Bot không thấy tin cũ** trước lúc được thêm vào.
+- **Ai trong group cũng điều khiển được bot.** Nếu group đông người, thêm danh sách admin id vào `onUpdate` trước khi xử lý lệnh.
+- **Đừng cấu hình vòng** giữa hai chat, hai bot trỏ vào nhau sẽ lặp vô hạn.
+
+## Cấu trúc
+
+| File | Việc |
+|---|---|
+| `main.go` | Khởi động, định tuyến update, các lệnh |
+| `menu.go` | Menu inline keyboard và các màn hình cấu hình |
+| `store.go` | Rule, lưu xuống JSON |
+| `filter.go` | So khớp từ khoá, tách từ khoá |
+| `album.go` | Gom album theo `media_group_id` |
+
+```bash
+go test ./...
+```

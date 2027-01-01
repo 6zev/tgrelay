@@ -1,0 +1,6 @@
+# Local runtime state: holds chat ids, never commit it.
+relays.json
+relays.json.tmp
+
+# Build output
+/tgrelay
