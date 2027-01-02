@@ -95,7 +95,7 @@ Vì ổ đĩa trên PaaS thường bị xoá mỗi lần deploy, bot có thể t
 | `GIST_FILENAME` | tên file trong gist, mặc định `relays.json` |
 | `GIST_DEBOUNCE_SECONDS` | gom thay đổi trong bao lâu trước khi ghi, mặc định `3` |
 
-Cách chạy: lúc khởi động bot đọc gist và dùng nội dung đó làm cấu hình; sau mỗi lần đổi rule thì ghi lại sau vài giây, nên một loạt thay đổi thành một lần ghi. Gist lỗi hoặc mất mạng thì bot vẫn chạy bằng file local và thử lại ở lần đổi sau, không chết.
+Cách chạy: lúc khởi động bot đọc gist và dùng nội dung đó làm cấu hình; sau mỗi lần đổi rule thì ghi lại sau vài giây, nên một loạt thay đổi thành một lần ghi. Gist lỗi hoặc mất mạng thì bot vẫn chạy bằng file local, lần ghi đó được giữ lại và thử lại vài lượt trước khi bỏ cuộc, nên không mất thay đổi chỉ vì một lần mạng hỏng.
 
 Lưu ý: token nằm trong biến môi trường của nền tảng, nên chỉ cấp đúng quyền gist và đúng một gist. Nếu token lộ, người khác sửa được cấu hình của bot, tức là đổi được tin nhắn đi đâu.
 

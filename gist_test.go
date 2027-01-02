@@ -212,3 +212,53 @@ func TestLoadGistKeepsLocalOnError(t *testing.T) {
 		t.Fatalf("rules after a failed load = %d, want the local 1", got)
 	}
 }
+
+func TestFailedPushKeepsTheEditQueued(t *testing.T) {
+	// First patch fails, second succeeds: the edit must survive the failure.
+	var attempts int
+	var stored string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"boom"}`))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		var payload map[string]any
+		_ = json.Unmarshal(body, &payload)
+		files, _ := payload["files"].(map[string]any)
+		entry, _ := files["relays.json"].(map[string]any)
+		stored, _ = entry["content"].(string)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	previous := gistAPIBase
+	gistAPIBase = srv.URL
+	defer func() { gistAPIBase = previous }()
+
+	previousDelay := retryDelay
+	retryDelay = time.Millisecond
+	defer func() { retryDelay = previousDelay }()
+
+	g := newTestSync(&fakeGist{})
+	want := `{"relays":{"9":[{"target":10}]}}`
+	g.enqueue([]byte(want))
+
+	g.pushWithRetry(context.Background())
+
+	if attempts < 2 {
+		t.Fatalf("attempts = %d, want at least 2: a failed push must be retried", attempts)
+	}
+	if stored != want {
+		t.Fatalf("stored %q, want %q: the edit was lost", stored, want)
+	}
+	if g.dirty {
+		t.Fatal("still marked dirty after a successful retry")
+	}
+}

@@ -169,6 +169,12 @@ func (g *gistSync) enqueue(data []byte) {
 	}
 }
 
+// retryDelay is the base wait between attempts after a failed push. It is a
+// variable so tests can shorten it.
+var retryDelay = 5 * time.Second
+
+const maxPushAttempts = 4
+
 // run pushes the newest copy after a quiet moment, so a burst of edits
 // becomes one write instead of one per edit.
 func (g *gistSync) run(ctx context.Context) {
@@ -176,35 +182,66 @@ func (g *gistSync) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			// One last attempt so a clean shutdown does not lose the last edit.
-			g.flush(context.Background())
+			_ = g.flush(context.Background())
 			return
 		case <-g.wake:
 			if g.debounce > 0 {
 				select {
 				case <-time.After(g.debounce):
 				case <-ctx.Done():
-					g.flush(context.Background())
+					_ = g.flush(context.Background())
 					return
 				}
 			}
-			g.flush(ctx)
+			g.pushWithRetry(ctx)
 		}
 	}
 }
 
-func (g *gistSync) flush(ctx context.Context) {
+// pushWithRetry keeps trying for a while, because on a host with no disk a
+// dropped push is a lost rule, not just a delayed one.
+func (g *gistSync) pushWithRetry(ctx context.Context) {
+	for attempt := 1; attempt <= maxPushAttempts; attempt++ {
+		err := g.flush(ctx)
+		if err == nil {
+			return
+		}
+		log.Printf("gist sync: attempt %d/%d: %v", attempt, maxPushAttempts, err)
+		if attempt == maxPushAttempts {
+			log.Printf("gist sync: giving up for now, the edit stays queued for the next change or restart")
+			return
+		}
+		select {
+		case <-time.After(retryDelay * time.Duration(attempt)):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// flush writes the queued copy. It returns an error so the caller can retry,
+// and it only clears the dirty flag once the write actually landed.
+func (g *gistSync) flush(ctx context.Context) error {
 	g.mu.Lock()
 	if !g.dirty {
 		g.mu.Unlock()
-		return
+		return nil
 	}
 	data := g.latest
-	g.dirty = false
 	g.mu.Unlock()
 
 	if err := g.push(ctx, data); err != nil {
-		log.Printf("gist sync: %v (will retry on the next change)", err)
+		return err
 	}
+
+	g.mu.Lock()
+	// Only clear the flag if nothing newer arrived while this write was in
+	// flight, otherwise the newer copy would never be sent.
+	if bytes.Equal(g.latest, data) {
+		g.dirty = false
+	}
+	g.mu.Unlock()
+	return nil
 }
 
 // loadGistInto pulls the rules from the gist at startup. When the gist cannot
